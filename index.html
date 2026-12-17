@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gym</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Gym">
+<style>
+:root{--bg:#0a0a0a;--card:#161616;--line:#2c2c2c;--y:#ffd60a;--t:#f5f5f5;--mut:#9b9b9b;--ok:#7ddc7d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--t);font-family:"Avenir Next Condensed","Arial Narrow",system-ui,sans-serif;font-weight:700}
+body{padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:auto}
+button{font:inherit;color:inherit;border:0;border-radius:14px;min-height:56px;padding:0 18px;background:var(--card);border:2px solid var(--line);font-size:19px;font-weight:800}
+button:active{transform:scale(.97)}
+.y{background:var(--y);color:#000;border-color:var(--y)}
+.big{min-height:72px;font-size:24px;width:100%}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:14px 0;position:sticky;top:0;background:var(--bg);z-index:5}
+.pill{font-size:14px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:6px 12px}
+.pill.p{color:var(--y);border-color:var(--y)}
+h1{font-size:34px;margin:8px 0;letter-spacing:.5px}
+h2{font-size:26px;margin:0 0 4px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+.mut{color:var(--mut);font-weight:600;font-size:16px}
+.row{display:flex;gap:10px;align-items:center}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.chip{min-height:44px;font-size:16px;white-space:nowrap;padding:0 14px}
+.chip.on{border-color:var(--y);color:var(--y)}
+.in{display:flex;gap:6px;align-items:stretch;flex:1}
+.in button{min-width:52px;padding:0}
+.in input{width:100%;min-width:0;text-align:center;font:inherit;font-size:32px;font-weight:800;background:#000;color:var(--y);border:2px solid var(--line);border-radius:14px}
+.lab{font-size:14px;color:var(--mut);margin:10px 0 4px}
+.rir{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.rir button{min-height:64px;font-size:24px}
+.set{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:20px}
+.x{min-height:44px;min-width:44px;padding:0;font-size:16px;color:var(--mut)}
+.trend{font-size:17px;margin-top:6px}
+.up{color:#ff8a5c}.dn{color:var(--ok)}
+.ov{position:fixed;inset:0;background:var(--bg);z-index:10;overflow:auto;padding:env(safe-area-inset-top) 14px 40px;max-width:520px;margin:auto}
+input.s,select,textarea{width:100%;font:inherit;font-size:20px;font-weight:700;background:#000;color:var(--t);border:2px solid var(--line);border-radius:14px;padding:14px;min-height:56px}
+.ex{width:100%;text-align:left;margin:6px 0;display:flex;justify-content:space-between}
+details summary{min-height:44px;display:flex;align-items:center;color:var(--mut)}
+</style></head><body>
+<div id="app"></div>
+<script>
+const G=['Chest','Back','Shoulders','Arms','Legs','Core','Other'];
+const SEED={Chest:['Bench Press','Cabel flies (lower Chest)','Cable flies upper chest','Dips','Dumbbell press (flat)','Incline barbell press','Incline Dumbbell press'],
+Back:['Cable row close grip','Cable row wide grip','Deadlift','Face pull','Lat pulldowns','Pull up','Rope pull overs'],
+Arms:['Bicep Rope Pull','dumbbell incline curl','Flat bar bicep curl','Forearm cable curls','Preacher curl','reverse cable bicep curl','Skull Crushers (Seated Dumbbell)','Tricep extension (one arm)','Tricep extension (two arm)'],
+Legs:['Calf raises (Leg Press)','Front Squat','Glute Drive','Goblet Squat','leg press (Quad focus)','Nordic curls','Quad extension','RDL','RDL Dumbbell','Seated calf raises']};
+let db,EX=[],WK=[],ST=[],Q=[],cur=null,act=null,dw=0,dr=0,note='',showRir=false,picker=false,done=null,query='',newG='Chest';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const $=s=>document.getElementById(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const open=()=>new Promise(r=>{const q=indexedDB.open('gym',1);q.onupgradeneeded=()=>['exercises','workouts','sets','queue'].forEach(n=>q.result.createObjectStore(n,{keyPath:'id'}));q.onsuccess=()=>r(q.result)});
+const os=(s,m)=>db.transaction(s,m).objectStore(s);
+const all=s=>new Promise(r=>{const q=os(s).getAll();q.onsuccess=()=>r(q.result)});
+const put=(s,v)=>new Promise(r=>{const t=db.transaction(s,'readwrite');t.objectStore(s).put(v);t.oncomplete=r});
+const rm=(s,id)=>new Promise(r=>{const t=db.transaction(s,'readwrite');t.objectStore(s).delete(id);t.oncomplete=r});
+function enq(type,p){const q={id:type+':'+p.id,type,payload:p,done:false};const i=Q.findIndex(x=>x.id==q.id);i<0?Q.push(q):Q[i]=q;return put('queue',q)}
+async function init(){
+ db=await open();EX=await all('exercises');
+ if(!EX.length){for(const g in SEED)for(const n of SEED[g]){const e={id:uid(),name:n,group:g};EX.push(e);await put('exercises',e)}}
+ WK=await all('workouts');ST=await all('sets');Q=await all('queue');cur=WK.find(w=>!w.end)||null;
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+ setInterval(()=>{const t=$('tm');if(t&&cur)t.textContent=fmt(Date.now()-cur.start)},1000);
+ render()}
+const fmt=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+const rpeOf=v=>v>=3?7:10-v;
+const exName=id=>(EX.find(e=>e.id==id)||{}).name||'?';
+const mine=()=>ST.filter(s=>cur&&s.wk==cur.id).sort((a,b)=>a.t-b.t);
+function last(id){const by={};ST.filter(s=>s.ex==id&&(!cur||s.wk!=cur.id)).forEach(s=>(by[s.wk]=by[s.wk]||[]).push(s));
+ const ws=Object.keys(by).map(k=>WK.find(w=>w.id==k)).filter(Boolean).sort((a,b)=>b.start-a.start);
+ return ws[0]?by[ws[0].id].sort((a,b)=>a.t-b.t):null}
+const avg=a=>{a=a.filter(s=>s.rpe!=null);return a.length?a.reduce((x,s)=>x+s.rpe,0)/a.length:null};
+function pick(id){act=id;picker=false;showRir=false;const m=mine().filter(s=>s.ex==id),l=last(id),b=m.length?m[m.length-1]:l?l[l.length-1]:null;dw=b?b.w:0;dr=b?b.r:0;render()}
+async function startWk(){cur={id:uid(),start:Date.now(),end:null};WK.push(cur);done=null;act=null;await put('workouts',cur);render()}
+async function finish(){if(!confirm('Finish this workout?'))return;cur.end=Date.now();await put('workouts',cur);await enq('workout',cur);
+ const s=mine();done={dur:cur.end-cur.start,vol:s.reduce((a,x)=>a+x.w*x.r,0),n:s.length};cur=null;act=null;render()}
+async function addSet(){const w=+$('w').value,r=+$('r').value;if(!(r>0)||w<0||$('w').value==='')return alert('Enter weight and reps.');
+ const s={id:uid(),wk:cur.id,ex:act,w,r,rir:null,rpe:null,note:($('n')||{}).value||'',t:Date.now()};ST.push(s);dw=w;dr=r;showRir=true;
+ await put('sets',s);await enq('set',s);render()}
+async function setRir(v){const s=mine().filter(x=>x.ex==act).pop();if(!s)return;s.rir=v;s.rpe=rpeOf(v);showRir=false;await put('sets',s);await enq('set',s);render()}
+async function delSet(id){ST=ST.filter(s=>s.id!=id);await rm('sets',id);await enq('setdel',{id});showRir=false;render()}
+async function newEx(){const n=$('nn').value.trim();if(!n)return alert('Type a name.');
+ const e={id:uid(),name:n,group:newG};EX.push(e);await put('exercises',e);await enq('exercise',e);pick(e.id)}
+function step(k,d){const el=$(k);el.value=Math.max(0,(+el.value||0)+d);if(k=='w')dw=+el.value;else dr=+el.value}
+function render(){
+ const pend=Q.filter(q=>!q.done).length;
+ const pill=`<span class="pill ${pend?'p':''}">${pend?pend+' pending':'All saved'}</span>`;
+ if(picker)return $('app').innerHTML=pickerHtml();
+ if(!cur){const rec=WK.filter(w=>w.end).sort((a,b)=>b.start-a.start).slice(0,5);
+  return $('app').innerHTML=`<div class="bar"><h1>Gym</h1>${pill}</div>
+  ${done?`<div class="card"><h2>Workout saved</h2><div class="mut">${fmt(done.dur)} · ${done.n} sets · ${done.vol.toLocaleString()} lbs moved</div></div>`:''}
+  <button class="y big" onclick="startWk()">Start workout</button>
+  ${rec.length?`<div class="card"><div class="lab">Recent</div>${rec.map(w=>{const s=ST.filter(x=>x.wk==w.id);return`<div class="set"><span>${new Date(w.start).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span><span class="mut">${s.length} sets · ${fmt(w.end-w.start)}</span></div>`}).join('')}</div>`:''}`}
+ const m=mine(),ids=[...new Set(m.map(s=>s.ex))];if(act&&!ids.includes(act))ids.push(act);
+ let lg='';
+ if(act){const l=last(act),mt=m.filter(s=>s.ex==act),a=avg(mt),b=l&&avg(l);
+  let tr='';if(a!=null&&b!=null){const d=a-b;tr=Math.abs(d)<.4?'<span class="mut">Same effort as last time</span>':d>0?'<span class="up">Harder than last time</span>':'<span class="dn">Easier than last time</span>'}
+  lg=`<div class="card"><h2>${esc(exName(act))}</h2>
+  <div class="mut">Last time: ${l?l.map(s=>s.w+'×'+s.r).join(', '):'first time logging this'}</div>
+  <div class="trend">${mt.length&&a!=null?'Avg RPE '+a.toFixed(1)+' · ':''}${tr}</div>
+  <div class="lab">Weight (lbs)</div><div class="row"><div class="in"><button onclick="step('w',-5)">−5</button><input id="w" type="number" inputmode="decimal" value="${dw}" oninput="dw=+this.value"><button onclick="step('w',5)">+5</button></div></div>
+  <div class="lab">Reps</div><div class="row"><div class="in"><button onclick="step('r',-1)">−</button><input id="r" type="number" inputmode="numeric" value="${dr}" oninput="dr=+this.value"><button onclick="step('r',1)">+</button></div></div>
+  <details><summary>Add a note</summary><textarea id="n" rows="2"></textarea></details>
+  <button class="y big" style="margin-top:12px" onclick="addSet()">Add set</button>
+  ${showRir?`<div class="lab">How many reps left in the tank?</div><div class="rir">${[0,1,2,3].map(v=>`<button onclick="setRir(${v})">${v==3?'3+':v}</button>`).join('')}</div>`:''}
+  ${mt.map((s,i)=>`<div class="set"><span>Set ${i+1}: ${s.w} × ${s.r}</span><span class="mut">${s.rpe!=null?'RPE '+s.rpe:''}</span><button class="x" onclick="delSet('${s.id}')">✕</button></div>`).join('')}</div>`}
+ $('app').innerHTML=`<div class="bar"><h1 id="tm">${fmt(Date.now()-cur.start)}</h1><div class="row">${pill}<button class="chip" onclick="finish()">Finish</button></div></div>
+ ${ids.length?`<div class="chips">${ids.map(i=>`<button class="chip ${i==act?'on':''}" onclick="pick('${i}')">${esc(exName(i))}</button>`).join('')}</div>`:''}
+ ${lg}<button class="${act?'':'y '}big" onclick="picker=true;query='';render()">+ Add exercise</button>`}
+function pickerHtml(){const q=query.toLowerCase(),L=EX.filter(e=>e.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+ return`<div class="bar"><h1>Pick exercise</h1><button class="chip" onclick="picker=false;render()">Close</button></div>
+ <input class="s" id="q" placeholder="Search exercises" value="${esc(query)}" oninput="query=this.value;pl()">
+ <div id="pl">${plHtml(L)}</div>
+ <div class="card"><h2>New exercise</h2><div class="lab">Name</div><input class="s" id="nn" value="${esc(query)}">
+ <div class="lab">Muscle group</div><div class="chips" style="flex-wrap:wrap">${G.map(g=>`<button class="chip ${g==newG?'on':''}" onclick="newG='${g}';pk()">${g}</button>`).join('')}</div>
+ <button class="y big" style="margin-top:12px" onclick="newEx()">Save and use</button></div>`}
+const plHtml=L=>L.map(e=>`<button class="ex" onclick="pick('${e.id}')"><span>${esc(e.name)}</span><span class="mut">${e.group}</span></button>`).join('')||'<div class="mut" style="padding:12px 0">No match. Create it below.</div>';
+function pl(){const q=query.toLowerCase();$('pl').innerHTML=plHtml(EX.filter(e=>e.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name)))}
+function pk(){const n=$('nn').value;render();$('nn').value=n}
+init();
+</script></body></html>
